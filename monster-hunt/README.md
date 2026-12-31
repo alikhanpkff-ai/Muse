@@ -1,7 +1,9 @@
 # Monster Hunt — 15s Cinematic
 
-Original dark-fantasy monster-hunting short film, built in Blender (Python),
-rendered on GitHub Actions. 15 seconds, 24 fps, 360 frames, H.264 MP4 with
+Dark-fantasy monster-hunting short film, built in Blender (Python), rendered
+on GitHub Actions. Hero models are real professionally modelled Sketchfab
+assets (CC Attribution, see ASSETS.md): "The Forgotten Knight" by dark_igorek
+and "Zagmatorah - An Ancient Dragon" by Seth Santos. 15 seconds, 24 fps, 360 frames, H.264 MP4 with
 original synthesized sound design/music.
 
 ## Sequence
@@ -15,23 +17,27 @@ Local validation:
 ```bash
 bash scripts/fetch_assets.sh          # CC0 Poly Haven assets
 RES_X=640 RES_Y=360 SAMPLES=16 TEST_FRAME=110 SAVE_BLEND=1 \
-  blender -b --factory-startup --python scripts/build_scene.py --python scripts/render_chunk.py
+  blender -b --factory-startup --python scripts/build_scene_hero.py --python scripts/render_chunk.py
 python3 scripts/make_audio.py         # needs numpy, scipy
 ```
-Full render on GitHub Actions: add `render-film.yml` as
-`.github/workflows/render-film.yml`, then dispatch "Render Monster Hunt Film"
-(inputs: resolution, samples). 12 matrix jobs render 30 frames each; the
+Full render on GitHub Actions:
+1. Create a GitHub Release tagged `hero-assets-v1` and upload
+   `the_forgotten_knight.glb` + `zagmatorah_ancient_dragon.glb`
+   (plus optional `extra-*.glb` models) as release assets.
+2. Add `render-film.yml` as `.github/workflows/render-film.yml`.
+3. Dispatch "Render Monster Hunt Film" (inputs: resolution, samples).
+The workflow downloads hero GLBs from the release (CC BY — credits in ASSETS.md). 12 matrix jobs render 30 frames each; the
 assembly job grades, muxes audio, and uploads `monster-hunt-final` artifact
 (final MP4 + poster).
 
 Local full render (slow, not recommended):
 ```bash
-blender -b --factory-startup --python scripts/build_scene.py --python scripts/render_chunk.py
+blender -b --factory-startup --python scripts/build_scene_hero.py --python scripts/render_chunk.py
 bash scripts/assemble.sh
 ```
 
 ## Files
-- `scripts/build_scene.py` — entire scene: hunter, monster, forest, lighting, fog, particles, animation, camera, compositor
+- `scripts/build_scene_hero.py` — entire scene: imported hero knight+dragon (rig animation), forest, lighting, fog, particles, camera, compositor. Optional extra models in `assets/extra/*.glb` are auto-placed by filename
 - `scripts/render_chunk.py` — frame-range / test-frame rendering
 - `scripts/fetch_assets.sh` — CC0 asset download
 - `scripts/make_audio.py` — original synthesized soundtrack
