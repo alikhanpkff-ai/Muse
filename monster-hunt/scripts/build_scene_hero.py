@@ -441,48 +441,82 @@ def bone_track(arm, name, keys):
 
 # ---------- optional extra real models (assets/extra/*.glb, if downloaded) ----------
 import glob as _glob
+_extra_cache = {}
 def import_extra(path, name, target_h, loc, rot_z=0.0):
-    before = set(bpy.data.objects)
-    try:
-        bpy.ops.import_scene.gltf(filepath=path)
-    except Exception as e:
-        print("EXTRA import failed", path, e); return None
-    new = [o for o in bpy.data.objects if o not in before and o.name != "Icosphere"]
-    for o in bpy.data.objects:
-        if o.name == "Icosphere":
-            bpy.data.objects.remove(o, do_unlink=True)
+    """Import a GLB once; repeats are linked duplicates (shared mesh/textures)."""
+    if path in _extra_cache:
+        template, h, zmin = _extra_cache[path]
+        mapping = {}
+        new = []
+        for o in template:
+            c = o.copy()  # shares mesh data + materials
+            scene.collection.objects.link(c)
+            mapping[o] = c
+            new.append(c)
+        for o, c in mapping.items():
+            if o.parent in mapping:
+                c.parent = mapping[o.parent]
+                c.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+        roots = [c for o, c in mapping.items() if o.parent not in mapping]
+    else:
+        before = set(bpy.data.objects)
+        try:
+            bpy.ops.import_scene.gltf(filepath=path)
+        except Exception as e:
+            print("EXTRA import failed", path, e); return None
+        new = [o for o in bpy.data.objects if o not in before and o.name != "Icosphere"]
+        for o in list(bpy.data.objects):
+            if o.name == "Icosphere":
+                bpy.data.objects.remove(o, do_unlink=True)
+        # drop bundled display ground planes (huge + flat) e.g. dragon skeleton
+        bpy.context.view_layer.update()
+        for o in list(new):
+            if o.type == "MESH":
+                bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
+                dx = max(v.x for v in bb) - min(v.x for v in bb)
+                dy = max(v.y for v in bb) - min(v.y for v in bb)
+                dz = max(v.z for v in bb) - min(v.z for v in bb)
+                if max(dx, dy) > 50:  # bundled display base (skeleton GLB: 62x62 plane)
+                    print("EXTRA drop display plane", o.name, round(dx,1), round(dy,1), round(dz,2))
+                    bpy.data.objects.remove(o, do_unlink=True)
+                    new.remove(o)
+        roots = [o for o in new if o.parent is None]
+        bpy.context.view_layer.update()
+        mins = [1e9]*3; maxs = [-1e9]*3
+        for o in new:
+            if o.type == "MESH":
+                for c in o.bound_box:
+                    w = o.matrix_world @ Vector(c)
+                    for i in range(3):
+                        mins[i] = min(mins[i], w[i]); maxs[i] = max(maxs[i], w[i])
+        h = max(maxs[2] - mins[2], 0.01)
+        zmin = mins[2]
+        _extra_cache[path] = (list(new), h, zmin)
     root = empty(name, loc)
     root.rotation_euler = (0, 0, D(rot_z))
-    for o in new:
-        if o.parent is None:
-            o.parent = root
-    # normalize height
-    bpy.context.view_layer.update()
-    mins = [1e9]*3; maxs = [-1e9]*3
-    for o in new:
-        if o.type == "MESH":
-            for c in o.bound_box:
-                w = o.matrix_world @ Vector(c)
-                for i in range(3):
-                    mins[i] = min(mins[i], w[i]); maxs[i] = max(maxs[i], w[i])
-    h = max(maxs[2] - mins[2], 0.01)
+    for o in roots:
+        o.parent = root
     sc = target_h / h
     root.scale = (sc, sc, sc)
-    root.location.z = loc[2] - mins[2] * sc
+    root.location.z = loc[2] - zmin * sc
     print(f"EXTRA {name}: {os.path.basename(path)} h={h:.2f} scale={sc:.3f} objects={len(new)}")
     return root
 
 _extra_files = sorted(_glob.glob(os.path.join(ROOT, "assets", "extra", "*.glb")))
 _pine_spots = [(-9, 2), (9.5, 3), (-11, 9), (11, 10), (-8, 15), (8.5, 16), (-13, -2), (13, -1)]
+_pine_files = [f for f in _extra_files if "pine" in os.path.basename(f).lower()]
+for i, (x, y) in enumerate(_pine_spots):
+    if _pine_files:
+        import_extra(_pine_files[i % len(_pine_files)], f"Pine{i}",
+                     random.uniform(9, 13), (x, y, -0.15), random.uniform(0, 360))
 for _path in _extra_files:
     _n = os.path.basename(_path).lower()
     if "pine" in _n:
-        for i, (x, y) in enumerate(_pine_spots):
-            import_extra(_path, f"Pine{i}", random.uniform(9, 13), (x, y, 0), random.uniform(0, 360))
+        continue
     elif "arch" in _n or "pillar" in _n:
-        import_extra(_path, "RuinsArch", 7.5, (-6.5, 14, 0), 24)
+        import_extra(_path, "RuinsArch", 4.2, (-8.5, 18, -0.1), 24)
     elif "ruin" in _n:
-        import_extra(_path, "RuinsPack", 3.2, (6.8, 11, 0), -30)
+        import_extra(_path, "RuinsPack", 3.2, (6.8, 11, -0.1), -30)
     elif "wyvern" in _n:
         _w = import_extra(_path, "BgWyvern", 2.6, (-13, 24, 7.5), 65)
         if _w:
@@ -490,9 +524,9 @@ for _path in _extra_files:
             key(_w, 180, loc=(-4, 27, 9.0))
             key(_w, 360, loc=(9, 25, 8.2))
     elif "skeleton" in _n:
-        import_extra(_path, "DragonSkeleton", 1.6, (4.6, -1.5, 0), 40)
+        import_extra(_path, "DragonSkeleton", 1.6, (4.6, -1.5, -0.05), 40)
     elif "claymore" in _n or "shield" in _n:
-        import_extra(_path, "ClaymoreShield", 1.5, (-3.6, 1.8, 0), -18)
+        import_extra(_path, "ClaymoreShield", 1.05, (-4.4, 3.2, -0.12), -18)
     else:
         print("EXTRA unplaced (unknown type):", _path)
 
