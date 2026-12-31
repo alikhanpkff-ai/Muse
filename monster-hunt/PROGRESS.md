@@ -67,3 +67,25 @@ Scene build continues with hero pair + CC0 env meanwhile; extras integrated only
 - Workflow updated: hero GLBs fetched from GitHub Release `hero-assets-v1`; samples default 24 pending 720p benchmark.
 
 - Benchmark hero scene frame 184: 1280x720, 32 adaptive samples = 200.6s render local (shared 4vCPU, peak RAM ~1.96GB). Decision: 1280x720, 24 samples (~150s/frame local est.), 18 Actions chunks x 20 frames (~50min/chunk local extrapolation, runners dedicated so likely less). 1080p would be ~2.25x (~5.6min/frame at 24spp local) — not sane. Workflow defaults updated.
+
+## EXTRAS INTEGRATED 2026-12-31 — DISPATCH READY
+- All 7 extras downloaded, verified in Blender (polys/bones/images in ASSETS.md).
+- Pine zips: GLBs already embed textures (verified bufferView images); extracted
+  to extra-pine.glb / extra-pine-lowpoly.glb.
+- Original extras totalled 219MB with 2K-4K textures and OOM-killed local scene
+  build (6GB cap). Shipped extras are max-1024px texture re-exports (same
+  geometry/rigs), 34MB total, self-contained GLBs in assets/extra/.
+  Originals preserved in assets/extra-originals/.
+- Placement fixes: pines alternate variants at 8 spots as linked duplicates
+  (shared mesh/textures); arch ruins scaled 4.2m/moved back (was 26m wide);
+  claymore 1.05m/sunk; skeleton bundled 62x62m display plane stripped at import.
+- QC frames f24/f120/f186/f348 at 640x360/8spp visually checked: knight/dragon
+  read well, pines/ruins frame the clearing, skeleton ribs + shield props
+  grounded, no floating/clipping glaring issues. Wyvern is a fog background
+  flyby (not prominent in QC frames, by design).
+- QC render times local: 16-28s/frame at 640x360/8spp. Final settings stand:
+  1280x720, 24 adaptive samples, 18 Actions chunks x 20 frames.
+- monster-hunt.blend re-saved with extras (278MB, local only).
+- DISPATCH: parent creates release `hero-assets-v1`, uploads 9 GLBs
+  (2 hero + 7 extra, exact list in final report), adds render-film.yml as
+  .github/workflows/render-film.yml, dispatches defaults 1280/720/24.
