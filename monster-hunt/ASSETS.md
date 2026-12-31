@@ -4,7 +4,19 @@
 - **Hunter: "The Forgotten Knight" by dark_igorek** — https://sketchfab.com/3d-models/the-forgotten-knight-d14eb14d83bd4e7ba7cbe443d76a10fd — **CC Attribution**. GLB 2k textures, 84MB. Verified in Blender: 17 meshes, 153,765 verts, 223,791 polys, 71-bone armature, 10 materials, 22 images, no actions. Local: `assets/hero/the_forgotten_knight.glb`. Credit required.
 - **Monster: "Zagmatorah - An Ancient Dragon" by Seth Santos** — https://sketchfab.com/3d-models/zagmatorah-an-ancient-dragon-19ad6f2e9d384159a6f686115aebf7a0 — **CC Attribution**. GLB 4k textures, 70MB. Verified: 4 meshes, 22,422 verts, 38,458 polys, 113-bone armature, 3 materials, 9 images, 1 action (LandingPose). Local: `assets/hero/zagmatorah_ancient_dragon.glb`. Credit required.
 - Environment: Poly Haven CC0 dark_autumn_forest HDRI, forest_ground_04 + pine_bark PBR, tree_stump_01 model (fetched in-workflow). Forest/rocks/fog/particles are scene dressing in scripts/build_scene_hero.py. Soundtrack original synthesis (scripts/make_audio.py).
-- Extra downloads requested (see PROGRESS.md DOWNLOAD REQUESTS): Scots Pine x2 (Stuffin3D, CC0), Stone Arch Pillars ruins (Unreal Designer, CC BY), Stone ruins pack (Fr1azor, CC BY), Frost Wyvern (Mina S., CC BY), Dragon skeleton (SawWinHtike, CC BY), Claymore & Crusader Shield (extr3_me, CC BY). Integrated only after download + Blender verification; credits recorded here when used.
+- Extra models (downloaded from Sketchfab, verified in Blender, integrated 2026-12-31).
+  Originals had 2K-4K textures (219MB total, OOM locally); shipped files in
+  `assets/extra/` are texture-downscaled (max 1024px) self-contained GLB
+  re-exports, same geometry/rigs, 34MB total. Originals kept in
+  `assets/extra-originals/` (not used by render). Pine GLBs extracted from
+  Sketchfab zips (textures already embedded in the GLB, verified).
+  - **Scots Pine by Stuffin3D.com (@noobozkurt)** — https://sketchfab.com/3d-models/scots-pine-3b1108a802d146f29e6fdb6d85af6515 — **CC0**. `extra-pine.glb` 6.6MB, 21,893 polys, 3 images. Credit not required.
+  - **Scots Pine Low Poly by Stuffin3D.com** — https://sketchfab.com/3d-models/scots-pine-low-poly-a2b4fc5e884d44519775ecb2bfd90d6d — **CC0**. `extra-pine-lowpoly.glb` 5.5MB, 29,902 polys, 3 images.
+  - **Stone Arch Pillars - Ruins by Unreal Designer (@unrealdesigner.ig)** — https://sketchfab.com/3d-models/stone-arch-pillars-ruins-a1a8e633c9aa40c08b4d2a0631ac61d2 — **CC Attribution, credit required**. `extra-arch-ruins.glb` 7.4MB, 131,037 polys, 5 images.
+  - **Stone ruins pack by Fr1azor (@Skyfi89023)** — https://sketchfab.com/3d-models/stone-ruins-pack-bbe3a246333745feb57b0a7f90905875 — **CC Attribution, credit required**. `extra-ruin-pack.glb` 4.0MB, 99,414 polys, 12 images.
+  - **Frost Wyvern by Mina S. (@minaskagseth)** — https://sketchfab.com/3d-models/frost-wyvern-model-6135eaf8acb24099900dd9d3abb5d078 — **CC Attribution, credit required**. `extra-wyvern.glb` 7.8MB, 17,617 polys, 75-bone armature, 8 images. Background flyby in fog.
+  - **Dragon skeleton low-poly by SawWinHtike** — https://sketchfab.com/3d-models/dragon-skeleton-low-poly-195861853eba45e3a7d499a532cb93be — **CC Attribution, credit required**. `extra-skeleton.glb` 2.2MB, 32,755 polys, no textures. Bundled 62x62m display plane stripped at import in build script.
+  - **Claymore & Crusader Shield by extr3_me** — https://sketchfab.com/3d-models/laymore-crusader-shield-912a2eeb752a457c8b877e59599049b7 — **CC Attribution, credit required**. `extra-claymore.glb` 0.8MB, 7,598 polys, 6 images.
 
 # Monster Hunt — 3D Asset Research (15s Blender dark-fantasy short)
 
