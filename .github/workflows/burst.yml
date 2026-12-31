@@ -1,0 +1,59 @@
+name: Burst Runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_name:
+        description: "Name for this job"
+        required: true
+        default: "benchmark"
+        type: string
+      command:
+        description: "Shell command to run (public logs: no secrets or private data)"
+        required: true
+        default: "bash jobs/benchmark.sh"
+        type: string
+  push:
+    paths:
+      - ".github/workflows/burst.yml"
+      - "jobs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  burst:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show runner specs
+        run: |
+          echo "=== Runner specs ==="
+          echo "CPU cores: $(nproc)"
+          lscpu | grep -E "Model name|^CPU\(s\):" || true
+          free -h
+          df -h .
+          uname -a
+
+      - name: Run job
+        env:
+          JOB_NAME: ${{ inputs.job_name || 'benchmark' }}
+          JOB_COMMAND: ${{ inputs.command || 'bash jobs/benchmark.sh' }}
+        run: |
+          mkdir -p output
+          echo "Job: $JOB_NAME" | tee output/log.txt
+          echo "Started: $(date -u +%FT%TZ)" | tee -a output/log.txt
+          set -o pipefail
+          bash -lc "$JOB_COMMAND" 2>&1 | tee -a output/log.txt
+          echo "Finished: $(date -u +%FT%TZ)" | tee -a output/log.txt
+
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: burst-output-${{ github.run_id }}
+          path: output/
+          if-no-files-found: ignore
