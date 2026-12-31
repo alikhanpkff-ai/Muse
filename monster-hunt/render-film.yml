@@ -83,15 +83,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p monster-hunt/assets/hero monster-hunt/assets/extra
-          # Hero GLBs live as assets on release tag "hero-assets-v1" (CC BY, see ASSETS.md).
-          # Parent must create that release and upload:
-          #   the_forgotten_knight.glb, zagmatorah_ancient_dragon.glb
-          # plus any extra/*.glb models that should be integrated.
+          # Hero + extra GLBs live as assets on release tag "hero-assets-v1"
+          # (CC BY / CC0, see ASSETS.md). Parent must create that release and upload:
+          #   the_forgotten_knight.glb, zagmatorah_ancient_dragon.glb,
+          #   extra-pine.glb, extra-pine-lowpoly.glb, extra-arch-ruins.glb,
+          #   extra-ruin-pack.glb, extra-wyvern.glb, extra-skeleton.glb,
+          #   extra-claymore.glb
           gh release download hero-assets-v1 --repo "$GITHUB_REPOSITORY" \
             --pattern 'the_forgotten_knight.glb' --pattern 'zagmatorah_ancient_dragon.glb' \
             --dir monster-hunt/assets/hero --clobber
           gh release download hero-assets-v1 --repo "$GITHUB_REPOSITORY" \
-            --pattern 'extra-*.glb' --dir monster-hunt/assets/extra --clobber || true
+            --pattern 'extra-*.glb' --dir monster-hunt/assets/extra --clobber
           ls -lh monster-hunt/assets/hero monster-hunt/assets/extra
 
       - name: Build scene and render chunk
