@@ -22,11 +22,12 @@ python3 scripts/make_audio.py         # needs numpy, scipy
 ```
 Full render on GitHub Actions:
 1. Create a GitHub Release tagged `hero-assets-v1` and upload
-   `the_forgotten_knight.glb` + `zagmatorah_ancient_dragon.glb`
-   (plus optional `extra-*.glb` models) as release assets.
+   `the_forgotten_knight.glb` + `zagmatorah_ancient_dragon.glb` +
+   all seven `extra-*.glb` models from `assets/extra/` as release assets
+   (exact list/sizes in PROGRESS.md).
 2. Add `render-film.yml` as `.github/workflows/render-film.yml`.
-3. Dispatch "Render Monster Hunt Film" (inputs: resolution, samples).
-The workflow downloads hero GLBs from the release (CC BY — credits in ASSETS.md). 12 matrix jobs render 30 frames each; the
+3. Dispatch "Render Monster Hunt Film" with defaults 1280x720, 24 samples.
+The workflow downloads hero GLBs from the release (CC BY — credits in ASSETS.md). 18 matrix jobs render 20 frames each; the
 assembly job grades, muxes audio, and uploads `monster-hunt-final` artifact
 (final MP4 + poster).
 
