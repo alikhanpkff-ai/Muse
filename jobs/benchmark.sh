@@ -4,23 +4,47 @@ mkdir -p output work
 cd work
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 INGEST="https://watch-party.alikhanpkff.workers.dev/ingest"
-KEY="g2sw9WC7mbI6xtq-TBILWGS9bebnhX0-"
+KEY="pzjo32A8BDXP2qrBXzPVfNQfnpqRRsbD"
 exec > >(tee -a job.log) 2>&1
 (while true; do sleep 60; curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" >/dev/null || true; done) &
-trap 'curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" || true' EXIT
+LOGPID=$!
+trap 'kill $LOGPID 2>/dev/null || true; curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" || true' EXIT
 echo "=== tools ==="
 if ! which ffmpeg >/dev/null; then
   sudo apt-get update -qq >/dev/null 2>&1
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg aria2 >/dev/null 2>&1
 fi
 ffmpeg -version | head -1
-echo "=== download from Mixdrop via yt-dlp ==="
-pip install -q -U yt-dlp
-yt-dlp --version
-time yt-dlp --no-playlist --concurrent-fragments 8 -o "movie.%(ext)s" "https://mixdroop.net/f/gjjdqd1ja3pz3v" || \
-time yt-dlp --no-playlist -o "movie.%(ext)s" "https://mixdrop.st/f/gjjdqd1ja3pz3v"
-ls -lh movie.*
-for f in movie.mp4 movie.webm movie.mkv; do [ -f "$f" ] && mv "$f" source.bin && break; done
+echo "=== download from Mixdrop (unpack embed wurl) ==="
+curl -sL -A "$UA" -e "https://mixdroop.net/f/gjjdqd1ja3pz3v" "https://mixdrop.st/e/gjjdqd1ja3pz3v" -o embed.html
+wc -c embed.html
+python3 - <<'PYEOF'
+import re,sys
+html=open("embed.html",encoding="utf-8",errors="ignore").read()
+m=re.search(r"eval\(function\(p,a,c,k,e,d\)\{.*?\}\('(.*?)',(\d+),(\d+),'([^']*)'\.split\('\|'\)",html,re.S)
+if not m: print("no packer"); sys.exit(1)
+payload,radix,count,words=m.group(1),int(m.group(2)),int(m.group(3)),m.group(4).split("|")
+digits="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+def enc(n):
+    if n==0: return "0"
+    s=""
+    while n: s=digits[n%radix]+s; n//=radix
+    return s
+for i in range(count-1,-1,-1):
+    if i<len(words) and words[i]:
+        payload=re.sub(r'\b'+re.escape(enc(i))+r'\b', words[i].replace('\\','\\\\'), payload)
+w=re.search(r'MDCore\.wurl\s*=\s*"([^"]+)"',payload)
+if not w: print("no wurl"); sys.exit(1)
+url=w.group(1)
+if url.startswith("//"): url="https:"+url
+open("direct.txt","w").write(url)
+print("direct host", url.split("/")[2])
+PYEOF
+DIRECT=$(cat direct.txt)
+echo "=== aria2 download ==="
+time aria2c -x 16 -s 16 -k 4M --file-allocation=none --user-agent="$UA" --referer="https://mixdrop.st/e/gjjdqd1ja3pz3v" -o source.bin "$DIRECT" || \
+time curl -L --fail -A "$UA" -e "https://mixdrop.st/e/gjjdqd1ja3pz3v" -o source.bin "$DIRECT"
+ls -lh source.bin
 ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_name,width,height,codec_type -of default=noprint_wrappers=1 source.bin | tee ../output/source-probe.txt
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 source.bin)
 echo "duration=$DUR (expect ~6525)"
