@@ -47,7 +47,8 @@ DIRECT=""
 if grep -qi -E 'content-type:.*(video|octet-stream)' post-headers.txt; then
   mv post-body.bin movie.mkv
 else
-  DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]+\.(mkv|mp4)(\?[^"'"'"'<> ]*)?' post-body.bin | head -1 || true)
+  DIRECT=$(grep -i '^location:' post-headers.txt | head -1 | sed -E 's/^[Ll]ocation:[[:space:]]*//' | tr -d '\r' || true)
+  [ -z "$DIRECT" ] && DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]+\.(mkv|mp4)(\?[^"'"'"'<> ]*)?' post-body.bin | head -1 || true)
   [ -z "$DIRECT" ] && DIRECT=$(grep -o -E 'https?://[a-z0-9.-]*(sendcdn\.com|send\.now)/d/[^"'"'"'<> ]+' post-body.bin | head -1 || true)
   [ -z "$DIRECT" ] && DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]*datatransfer\.to[^"'"'"'<> ]*' post-body.bin | head -1 || true)
   echo "direct host: $(echo "$DIRECT" | sed -E 's#https?://([^/]+)/.*#\1#')"
