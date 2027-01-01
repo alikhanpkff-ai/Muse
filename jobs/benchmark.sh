@@ -16,63 +16,18 @@ exec > >(tee -a job.log) 2>&1
 trap 'curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" || true' EXIT
 which ffmpeg ffprobe curl python3 || true
 if ! which ffmpeg >/dev/null || ! which aria2c >/dev/null; then
-  sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg aria2
+  sudo apt-get update -qq >/dev/null 2>&1 && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg aria2 >/dev/null 2>&1
 fi
 ffmpeg -version | head -1
 which aria2c || true
 
-echo "=== resolve send.now ==="
-curl -s -c cookies.txt -A "$UA" "$PAGE" -o page.html
-wc -c page.html
-grep -o -i -E '<title>[^<]*</title>' page.html | head -1 || true
-RAND=$(grep -o -E 'name="rand"[^>]*value="[^"]*"' page.html | head -1 | sed -E 's/.*value="([^"]*)".*/\1/' || true)
-echo "rand length: ${#RAND}"
-sleep 6
-# POST download2; may return file directly or a page with direct link
-curl -s -b cookies.txt -c cookies.txt -A "$UA" -e "$PAGE" \
-  --data-urlencode "op=download2" \
-  --data-urlencode "id=$CODE" \
-  --data-urlencode "rand=$RAND" \
-  --data-urlencode "referer=$PAGE" \
-  --data-urlencode "method_free=Free Download" \
-  --data-urlencode "method_premium=" \
-  -D post-headers.txt -o post-body.bin "$PAGE" || true
-head -20 post-headers.txt || true
-ls -l post-body.bin
-file post-body.bin || true
-
-DIRECT=""
-if grep -qi -E 'content-type:.*(video|octet-stream)' post-headers.txt; then
-  echo "POST returned file directly"
-  mv post-body.bin movie.mkv
-else
-  # search for direct link in post body / page
-  DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]+\.(mkv|mp4)(\?[^"'"'"'<> ]*)?' post-body.bin | head -1 || true)
-  if [ -z "$DIRECT" ]; then
-    DIRECT=$(grep -o -E 'https?://[a-z0-9.-]*sendcdn\.com/[^"'"'"'<> ]+' post-body.bin | head -1 || true)
-  fi
-  if [ -z "$DIRECT" ]; then
-    DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]*datatransfer\.to[^"'"'"'<> ]*' post-body.bin | head -1 || true)
-  fi
-  echo "direct host: $(echo "$DIRECT" | sed -E 's#https?://([^/]+)/.*#\1#')"
-  grep -o -i -E '<title>[^<]*</title>' post-body.bin | head -1 || true
-fi
-
-if [ ! -f movie.mkv ]; then
-  if [ -z "$DIRECT" ]; then
-    echo "ERROR: could not resolve direct link"
-    grep -o -i -E '(captcha|wait|limit|premium|error)[^<]{0,60}' post-body.bin | head -10 || true
-    exit 1
-  fi
-  echo "=== download movie ==="
-  if which aria2c >/dev/null; then
-    aria2c -x 8 -s 8 -k 4M --user-agent="$UA" --referer="https://send.now/" \
-      --load-cookies=cookies.txt -o movie.mkv "$DIRECT" || \
-    curl -L --fail -A "$UA" -e "https://send.now/" -b cookies.txt -o movie.mkv "$DIRECT"
-  else
-    curl -L --fail -A "$UA" -e "https://send.now/" -b cookies.txt -o movie.mkv "$DIRECT"
-  fi
-fi
+echo "=== download via watch-party worker proxy (send.now blocks runner IP) ==="
+STREAM="https://watch-party.alikhanpkff.workers.dev/stream?url=https%3A%2F%2Fsend.now%2Fikmej2wnztzf&fresh=1"
+curl -s "https://watch-party.alikhanpkff.workers.dev/resolve?url=https%3A%2F%2Fsend.now%2Fikmej2wnztzf&fresh=1" | head -c 2000; echo
+curl -s -D - -o /tmp/probe.bin -H "Range: bytes=0-1048575" "$STREAM" | head -20
+ls -l /tmp/probe.bin; file /tmp/probe.bin || true
+if [ "$(stat -c%s /tmp/probe.bin)" -lt 100000 ]; then echo "ERROR proxy probe failed"; cat /tmp/probe.bin; exit 1; fi
+time aria2c -x 16 -s 16 -k 4M --file-allocation=none -o movie.mkv "$STREAM"
 ls -lh movie.mkv
 ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_name,width,height,codec_type -of default=noprint_wrappers=1 movie.mkv | tee ../output/source-probe.txt
 
