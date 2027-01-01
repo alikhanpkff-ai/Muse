@@ -1,78 +1,38 @@
 #!/usr/bin/env bash
-# One-off: download Mike's Obsession upload from send.now, transcode to
-# low-bitrate web MP4s, upload chunks to watch-party Worker KV ingest.
-# Ingest key is single-purpose + expires; endpoint removed after upload.
 set -euo pipefail
 mkdir -p output work
 cd work
-PAGE="https://send.now/ikmej2wnztzf"
-CODE="ikmej2wnztzf"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 INGEST="https://watch-party.alikhanpkff.workers.dev/ingest"
-KEY="-_7jtV-jdd9qMpoYVZcdnhm-r65T_jMh"
-
-echo "=== tools ==="
+KEY="g2sw9WC7mbI6xtq-TBILWGS9bebnhX0-"
 exec > >(tee -a job.log) 2>&1
+(while true; do sleep 60; curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" >/dev/null || true; done) &
 trap 'curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" || true' EXIT
-which ffmpeg ffprobe curl python3 || true
-if ! which ffmpeg >/dev/null || ! which aria2c >/dev/null; then
-  sudo apt-get update -qq >/dev/null 2>&1 && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg aria2 >/dev/null 2>&1
+echo "=== tools ==="
+if ! which ffmpeg >/dev/null; then
+  sudo apt-get update -qq >/dev/null 2>&1
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg aria2 >/dev/null 2>&1
 fi
 ffmpeg -version | head -1
-which aria2c || true
-
-echo "=== resolve send.now via tor ==="
-sudo apt-get update -qq >/dev/null 2>&1; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tor >/dev/null 2>&1
-sudo service tor start || tor --runasdaemon 1 || true
-sleep 12
-SOCKS="--socks5-hostname 127.0.0.1:9050"
-PAGE="https://send.now/ikmej2wnztzf"; CODE="ikmej2wnztzf"
-for attempt in 1 2 3 4 5; do
-  curl -s --max-time 60 $SOCKS -c cookies.txt -A "$UA" "$PAGE" -o page.html -w "page %{http_code} %{size_download}\n" || true
-  grep -o -i '<title>[^<]*</title>' page.html | head -1 || true
-  RAND=$(grep -o -E 'name="rand"[^>]*value="[^"]*"' page.html | head -1 | sed -E 's/.*value="([^"]*)".*/\1/' || true)
-  echo "attempt $attempt rand len ${#RAND}"
-  [ -n "$RAND" ] && break
-  sleep 8
-done
-sleep 6
-curl -s --max-time 120 $SOCKS -b cookies.txt -c cookies.txt -A "$UA" -e "$PAGE" \
-  --data-urlencode "op=download2" --data-urlencode "id=$CODE" \
-  --data-urlencode "rand=$RAND" --data-urlencode "referer=" \
-  --data-urlencode "method_free=" --data-urlencode "method_premium=" \
-  -D post-headers.txt -o post-body.bin "$PAGE" || true
-head -15 post-headers.txt; ls -l post-body.bin; file post-body.bin || true
-grep -o -i '<title>[^<]*</title>' post-body.bin | head -1 || true
-DIRECT=""
-if grep -qi -E 'content-type:.*(video|octet-stream)' post-headers.txt; then
-  mv post-body.bin movie.mkv
-else
-  DIRECT=$(grep -i '^location:' post-headers.txt | head -1 | sed -E 's/^[Ll]ocation:[[:space:]]*//' | tr -d '\r' || true)
-  [ -z "$DIRECT" ] && DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]+\.(mkv|mp4)(\?[^"'"'"'<> ]*)?' post-body.bin | head -1 || true)
-  [ -z "$DIRECT" ] && DIRECT=$(grep -o -E 'https?://[a-z0-9.-]*(sendcdn\.com|send\.now)/d/[^"'"'"'<> ]+' post-body.bin | head -1 || true)
-  [ -z "$DIRECT" ] && DIRECT=$(grep -o -E 'https?://[^"'"'"'<> ]*datatransfer\.to[^"'"'"'<> ]*' post-body.bin | head -1 || true)
-  echo "direct host: $(echo "$DIRECT" | sed -E 's#https?://([^/]+)/.*#\1#')"
-fi
-if [ ! -f movie.mkv ]; then
-  [ -n "$DIRECT" ] || { echo "ERROR no direct link"; grep -o -i -E '(limit|captcha|wait)[^<]{0,80}' post-body.bin | head; exit 1; }
-  echo "=== download movie (direct CDN, tor fallback) ==="
-  if ! timeout 1800 aria2c -x 16 -s 16 -k 4M --file-allocation=none --user-agent="$UA" --referer="https://send.now/" --load-cookies=cookies.txt -o movie.mkv "$DIRECT"; then
-    echo "direct failed/slow, trying via tor"
-    rm -f movie.mkv
-    time curl -L --fail $SOCKS -A "$UA" -e "https://send.now/" -b cookies.txt -o movie.mkv "$DIRECT"
-  fi
-fi
-ls -lh movie.mkv
-ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_name,width,height,codec_type -of default=noprint_wrappers=1 movie.mkv | tee ../output/source-probe.txt
-
+echo "=== download from Mixdrop via yt-dlp ==="
+pip install -q -U yt-dlp
+yt-dlp --version
+time yt-dlp --no-playlist --concurrent-fragments 8 -o "movie.%(ext)s" "https://mixdroop.net/f/gjjdqd1ja3pz3v" || \
+time yt-dlp --no-playlist -o "movie.%(ext)s" "https://mixdrop.st/f/gjjdqd1ja3pz3v"
+ls -lh movie.*
+for f in movie.mp4 movie.webm movie.mkv; do [ -f "$f" ] && mv "$f" source.bin && break; done
+ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_name,width,height,codec_type -of default=noprint_wrappers=1 source.bin | tee ../output/source-probe.txt
+DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 source.bin)
+echo "duration=$DUR (expect ~6525)"
+python3 -c "import sys; d=float('$DUR'); sys.exit(0 if 6400<d<6650 else 1)" || { echo "ERROR duration mismatch, wrong file"; exit 1; }
 echo "=== transcode 720p (~746 kbps total) ==="
-time ffmpeg -y -v error -stats -i movie.mkv -map 0:v:0 -map 0:a:0 \
-  -vf "scale='min(1280,iw)':-2" -c:v libx264 -preset fast -profile:v high -level 4.0 \
+time ffmpeg -y -v error -stats -i source.bin -map 0:v:0 -map 0:a:0 \
+  -vf "scale='min(1280,iw)':-2" -c:v libx264 -preset veryfast -profile:v high -level 4.0 \
   -b:v 650k -maxrate 750k -bufsize 1500k -g 96 -keyint_min 96 -sc_threshold 0 \
   -c:a aac -b:a 96k -ac 2 -movflags +faststart obsession-720.mp4
 echo "=== transcode 480p (~404 kbps total) ==="
-time ffmpeg -y -v error -stats -i movie.mkv -map 0:v:0 -map 0:a:0 \
-  -vf "scale=-2:480" -c:v libx264 -preset fast -profile:v high -level 3.1 \
+time ffmpeg -y -v error -stats -i source.bin -map 0:v:0 -map 0:a:0 \
+  -vf "scale=-2:480" -c:v libx264 -preset veryfast -profile:v high -level 3.1 \
   -b:v 340k -maxrate 400k -bufsize 800k -g 96 -keyint_min 96 -sc_threshold 0 \
   -c:a aac -b:a 64k -ac 2 -movflags +faststart obsession-480.mp4
 ls -lh obsession-720.mp4 obsession-480.mp4
@@ -80,8 +40,7 @@ for f in obsession-720.mp4 obsession-480.mp4; do
   echo "--- $f"
   ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_name,width,height -of default=noprint_wrappers=1 "$f"
 done | tee ../output/transcoded-probe.txt
-rm -f movie.mkv
-
+rm -f source.bin
 echo "=== upload chunks to KV ingest ==="
 CHUNK=16777216
 python3 - <<'PY' > manifest.json
