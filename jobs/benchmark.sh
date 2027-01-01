@@ -12,9 +12,13 @@ INGEST="https://watch-party.alikhanpkff.workers.dev/ingest"
 KEY="-_7jtV-jdd9qMpoYVZcdnhm-r65T_jMh"
 
 echo "=== tools ==="
-which ffmpeg ffprobe curl python3
+exec > >(tee -a job.log) 2>&1
+trap 'curl -s -X POST --data-binary @job.log "https://watch-party.alikhanpkff.workers.dev/ingest-log?k=$KEY" || true' EXIT
+which ffmpeg ffprobe curl python3 || true
+if ! which ffmpeg >/dev/null || ! which aria2c >/dev/null; then
+  sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg aria2
+fi
 ffmpeg -version | head -1
-sudo apt-get update -qq && sudo apt-get install -y -qq aria2 >/dev/null 2>&1 || echo "aria2 install failed, curl fallback"
 which aria2c || true
 
 echo "=== resolve send.now ==="
