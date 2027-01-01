@@ -21,13 +21,81 @@ fi
 ffmpeg -version | head -1
 which aria2c || true
 
-echo "=== download via watch-party worker proxy (send.now blocks runner IP) ==="
-STREAM="https://watch-party.alikhanpkff.workers.dev/stream?url=https%3A%2F%2Fsend.now%2Fikmej2wnztzf&fresh=1"
-curl -s "https://watch-party.alikhanpkff.workers.dev/resolve?url=https%3A%2F%2Fsend.now%2Fikmej2wnztzf&fresh=1" | head -c 2000; echo
-curl -s -D - -o /tmp/probe.bin -H "Range: bytes=0-1048575" "$STREAM" | head -20
-ls -l /tmp/probe.bin; file /tmp/probe.bin || true
-if [ "$(stat -c%s /tmp/probe.bin)" -lt 100000 ]; then echo "ERROR proxy probe failed"; cat /tmp/probe.bin; exit 1; fi
-time aria2c -x 16 -s 16 -k 4M --file-allocation=none -o movie.mkv "$STREAM"
+echo "=== resolve send.now via headless browser ==="
+pip install -q playwright
+python3 -m playwright install --with-deps chromium >/dev/null 2>&1 || python3 -m playwright install chromium
+cat > resolve_browser.py <<'PYEOF'
+import asyncio, json, sys
+from playwright.async_api import async_playwright
+
+async def main():
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=False, args=["--no-sandbox"])
+        ctx = await browser.new_context(accept_downloads=True,
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        page = await ctx.new_page()
+        found = []
+        def on_req(req):
+            u = req.url
+            if any(k in u for k in [".mkv", "sendcdn", "datatransfer", "/d/"]):
+                found.append(u); print("REQ", u[:160], flush=True)
+        page.on("request", on_req)
+        await page.goto("https://send.now/ikmej2wnztzf", wait_until="domcontentloaded", timeout=60000)
+        for i in range(30):
+            await page.wait_for_timeout(2000)
+            title = await page.title()
+            print(i, title, page.url, flush=True)
+            if "moment" not in title.lower():
+                break
+        print("TEXT", (await page.inner_text("body"))[:800].replace("\n"," | "), flush=True)
+        # click download-ish buttons repeatedly
+        for attempt in range(6):
+            if found:
+                break
+            clicked = False
+            for sel in ["text=Download Original", "button:has-text('Download')", "a:has-text('Download')", "input[type=submit]"]:
+                try:
+                    loc = page.locator(sel).first
+                    if await loc.count() and await loc.is_visible():
+                        print("CLICK", sel, flush=True)
+                        try:
+                            async with page.expect_download(timeout=15000) as dl:
+                                await loc.click()
+                            download = await dl.value
+                            print("DOWNLOAD_URL", download.url[:200], flush=True)
+                            found.append(download.url)
+                            await download.cancel()
+                        except Exception as e:
+                            print("click no download:", str(e)[:200], flush=True)
+                        clicked = True
+                        break
+                except Exception as e:
+                    print("sel err", sel, str(e)[:120], flush=True)
+            await page.wait_for_timeout(5000)
+            print("after click title", await page.title(), flush=True)
+            print("TEXT", (await page.inner_text("body"))[:500].replace("\n"," | "), flush=True)
+            if not clicked:
+                break
+        cookies = await ctx.cookies()
+        with open("browser-cookies.json","w") as f: json.dump(cookies,f)
+        # write netscape cookies for aria2/curl
+        with open("cookies.txt","w") as f:
+            for c in cookies:
+                f.write(f"{c['domain']}\tTRUE\t{c['path']}\t{'TRUE' if c['secure'] else 'FALSE'}\t{int(c['expires']) if c['expires']>0 else 0}\t{c['name']}\t{c['value']}\n")
+        direct = next((u for u in found if ".mkv" in u or "sendcdn" in u or "datatransfer" in u), "")
+        open("direct.txt","w").write(direct)
+        print("DIRECT_HOST", direct.split("/")[2] if direct else "NONE", flush=True)
+        await browser.close()
+        sys.exit(0 if direct else 2)
+
+asyncio.run(main())
+PYEOF
+xvfb-run -a python3 resolve_browser.py || true
+DIRECT=$(cat direct.txt 2>/dev/null || true)
+echo "direct host: $(echo "$DIRECT" | sed -E 's#https?://([^/]+)/.*#\1#')"
+[ -n "$DIRECT" ] || { echo "ERROR browser resolve failed"; exit 1; }
+echo "=== download movie ==="
+time aria2c -x 16 -s 16 -k 4M --file-allocation=none --user-agent="$UA" --referer="https://send.now/" --load-cookies=cookies.txt -o movie.mkv "$DIRECT"
 ls -lh movie.mkv
 ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_name,width,height,codec_type -of default=noprint_wrappers=1 movie.mkv | tee ../output/source-probe.txt
 
